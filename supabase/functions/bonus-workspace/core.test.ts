@@ -17,10 +17,10 @@ const setup = async () => {
   return { store, manager: await login('11112222'), staff: await login('33334444') }
 }
 
-test('login: right PIN gives its role, wrong PIN is refused and locks after 10 tries', async () => {
+test('login: right PIN gives its role, wrong PIN is refused and locks after 10 wrong tries', async () => {
   const { store } = await setup()
-  assert.equal((await handle({ action: 'login', pin: '33334444' }, 'x', store)).body.role, 'staff')
-  for (let i = 0; i < 9; i++) assert.equal((await handle({ action: 'login', pin: '00000000' }, 'x', store)).status, 401)
+  for (let i = 0; i < 20; i++) assert.equal((await handle({ action: 'login', pin: '33334444' }, 'x', store)).body.role, 'staff') // right PINs never lock
+  for (let i = 0; i < 10; i++) assert.equal((await handle({ action: 'login', pin: '00000000' }, 'x', store)).status, 401)
   assert.equal((await handle({ action: 'login', pin: '33334444' }, 'x', store)).status, 429)
   assert.equal((await handle({ action: 'login', pin: '33334444' }, 'other-ip', store)).status, 200)
 })
@@ -36,6 +36,11 @@ test('tries from many addresses together are capped too', async () => {
   const { store } = await setup()
   for (let i = 0; i < 100; i++) await handle({ action: 'login', pin: '00000000' }, `ip-${i}`, store)
   assert.equal((await handle({ action: 'login', pin: '33334444' }, 'fresh-ip', store)).status, 429)
+})
+
+test('many right sign-ins from many addresses do not lock anyone', async () => {
+  const { store } = await setup()
+  for (let i = 0; i < 150; i++) assert.equal((await handle({ action: 'login', pin: '33334444' }, `ip-${i}`, store)).status, 200)
 })
 
 test('a token does not verify without the server secret it was signed with', async () => {

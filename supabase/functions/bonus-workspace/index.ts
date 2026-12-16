@@ -34,7 +34,8 @@ const store: Store = {
     ok(await db.from('bonus_pins').upsert({ role, hash, updated_at: new Date().toISOString() }))
   },
   async attempt(ip, since) {
-    ok(await db.from('bonus_fails').insert({ ip }))
+    ok(await db.from('bonus_fails').delete().lt('at', since)) // old tries never count again, so the table stays small
+    const { id } = ok(await db.from('bonus_fails').insert({ ip }).select('id').single()) as { id: number }
     const count = async (mine: boolean) => {
       let q = db.from('bonus_fails').select('id', { count: 'exact', head: true }).gte('at', since)
       if (mine) q = q.eq('ip', ip)
@@ -42,7 +43,10 @@ const store: Store = {
       if (r.error) throw r.error
       return r.count ?? 0
     }
-    return { mine: await count(true), all: await count(false) }
+    return { id, mine: await count(true), all: await count(false) }
+  },
+  async forget(id) {
+    ok(await db.from('bonus_fails').delete().eq('id', id))
   },
 }
 

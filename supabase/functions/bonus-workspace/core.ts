@@ -11,8 +11,10 @@ export interface Store {
   write(data: any, expected: number, by: Role): Promise<boolean>
   pins(): Promise<Partial<Record<Role, string>>>
   setPin(role: Role, hash: string): Promise<void>
-  /** Records one sign-in try, then counts tries since `sinceIso`: from this address, and from everyone. */
-  attempt(ip: string, sinceIso: string): Promise<{ mine: number; all: number }>
+  /** Records one sign-in try, drops tries older than `sinceIso`, then counts the rest: from this address, and from everyone. */
+  attempt(ip: string, sinceIso: string): Promise<{ id: number; mine: number; all: number }>
+  /** Removes a recorded try once its PIN proved right, so only wrong PINs count toward a lock. */
+  forget(id: number): Promise<void>
 }
 
 export interface Req { action?: string; pin?: string; token?: string; data?: any; baseVersion?: number; role?: string; newPin?: string }
@@ -33,7 +35,9 @@ const sameText = (a: string, b: string) => {
 
 const TOKEN_MS = 30 * 24 * 60 * 60 * 1000
 const LOCK_AFTER = 10 // tries per address
-const LOCK_ALL_AFTER = 100 // tries from all addresses together, in case the address can be faked
+// Wrong tries from all addresses together, in case the address can be faked. Right PINs no longer count, so normal
+// sign-ins cannot trip it; a deliberate flood of wrong PINs still stops new sign-ins for 15 minutes (signed-in devices keep working).
+const LOCK_ALL_AFTER = 100
 const LOCK_MS = 15 * 60 * 1000
 const MAX_BYTES = 2_000_000
 
@@ -90,6 +94,8 @@ export async function handle(req: Req, ip: string, store: Store, now = Date.now(
     const hash = await hashPin(String(req.pin ?? ''))
     const role = ROLES.find((r) => pins[r] === hash)
     if (!role) return { status: 401, body: { error: 'bad-pin' } }
+    // a failed delete only leaves this try counted for 15 minutes; it must not turn a right PIN into an error
+    await store.forget(tries.id).catch((e) => console.error(e))
     return { status: 200, body: { role, token: await makeToken(role, hash + secret, now) } }
   }
 
@@ -129,7 +135,8 @@ export async function handle(req: Req, ip: string, store: Store, now = Date.now(
 
 /** In-memory store for the local mock server and the tests. */
 export function memoryStore(pinHashes: Partial<Record<Role, string>>): Store & { row: { data: any; version: number } | null } {
-  const tries: { ip: string; at: string }[] = []
+  let tries: { id: number; ip: string; at: string }[] = []
+  let next = 1
   const s = {
     row: null as { data: any; version: number } | null,
     read: async () => s.row && { data: JSON.parse(JSON.stringify(s.row.data)), version: s.row.version },
@@ -141,10 +148,12 @@ export function memoryStore(pinHashes: Partial<Record<Role, string>>): Store & {
     pins: async () => ({ ...pinHashes }),
     setPin: async (role: Role, hash: string) => void (pinHashes[role] = hash),
     attempt: async (ip: string, since: string) => {
-      tries.push({ ip, at: new Date().toISOString() })
-      const recent = tries.filter((t) => t.at >= since)
-      return { mine: recent.filter((t) => t.ip === ip).length, all: recent.length }
+      const id = next++
+      tries = tries.filter((t) => t.at >= since)
+      tries.push({ id, ip, at: new Date().toISOString() })
+      return { id, mine: tries.filter((t) => t.ip === ip).length, all: tries.length }
     },
+    forget: async (id: number) => void (tries = tries.filter((t) => t.id !== id)),
   }
   return s
 }
