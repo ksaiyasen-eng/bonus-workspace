@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { ROLES, fmtDate, kip, num, periodOf, periodRange, today, type Cat, type Role, type Sale } from '../rules.ts'
-import { CAT_LABEL, isCancelled, uid, withCalc } from '../store.ts'
+import { CAT_LABEL, isCancelled, nameOf, uid, withCalc } from '../store.ts'
 import { Card, Empty, Field, RowActions, SaleStatus, Status, Table, Wait, useApp } from '../ui.tsx'
 import { ROLE_LABEL } from './Sale.tsx'
 import { Claims } from './Claims.tsx'
@@ -133,6 +133,8 @@ function Pending() {
     set((s) => ({ ...s, sales: s.sales.map((x) => (x.id === id ? { ...x, status, decidedAt: today(), decidedBy: s.settings.approver.trim() || 'ຜູ້ຈັດການ' } : x)) }))
     toast(`ບິນ ${bill}: ${status === 'approved' ? 'ຮັບຮອງແລ້ວ' : 'ຖືກປະຕິເສດ'}`)
   }
+  const setTransport = (id: string, transport: string) =>
+    set((s) => ({ ...s, sales: s.sales.map((x) => (x.id === id ? { ...x, staff: { ...x.staff, transport } } : x)) }))
   return (
     <Card title="ລາຍການລໍຖ້າອະນຸມັດ">
       {!can && remote && <p className="note" style={{ marginBottom: 12 }}>ການຮັບຮອງ ແລະ ປະຕິເສດ ເຮັດໄດ້ສະເພາະຜູ້ຈັດການ</p>}
@@ -141,13 +143,22 @@ function Pending() {
       {rows.length === 0 ? (
         <Empty text="ບໍ່ມີລາຍການລໍຖ້າອະນຸມັດ" action="ກັບໄປພາບລວມ" to="#/home" />
       ) : (
-        <Table head={['ວັນທີ', 'ເລກທີບິນ', 'ໝວດ', 'ສິນຄ້າ', 'ຈຳນວນ', 'ຍອດຂາຍ', 'ສະຖານະ', 'ການອະນຸມັດ']}>
+        <Table head={['ວັນທີ', 'ເລກທີບິນ', 'ໝວດ', 'ສິນຄ້າ', 'ຈຳນວນ', 'ຍອດຂາຍ', 'ຂົນສົ່ງ', 'ສະຖານະ', 'ການອະນຸມັດ']}>
           {rows.map(({ x, p, c }) => (
             <tr key={x.id}>
               <td>{fmtDate(x.date)}</td><td>{x.billNo}</td><td>{CAT_LABEL[x.cat]}</td><td>{p.name}</td><td className="n">{num(x.qty)}</td><td className="n">{kip(c.revenue)}</td>
+              <td>{can ? (
+                // chosen here, not in the sale form, so a bill priced below the form's minimum can still be confirmed
+                <select aria-label={`ພະນັກງານຂົນສົ່ງ ບິນ ${x.billNo}`} value={x.staff.transport} onChange={(e) => setTransport(x.id, e.target.value)}>
+                  <option value="">— ເລືອກ —</option>
+                  {s.staff.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+              ) : x.staff.transport ? nameOf(s.staff, x.staff.transport) : <Status kind="wait">ຍັງບໍ່ໄດ້ເລືອກ</Status>}</td>
               <td><SaleStatus status={x.status} /></td>
               <td><div className="row">
-                <button className="btn" disabled={!can} onClick={() => decide(x.id, 'approved', x.billNo)}>ຮັບຮອງ</button>
+                {/* confirmed 2026-12-17: the owner confirms who delivered before a bill counts */}
+                <button className="btn" disabled={!can || !x.staff.transport} title={x.staff.transport ? undefined : 'ເລືອກພະນັກງານຂົນສົ່ງກ່ອນ'}
+                  onClick={() => decide(x.id, 'approved', x.billNo)}>ຮັບຮອງ</button>
                 <button className="btn btn-danger" disabled={!can} onClick={() => decide(x.id, 'rejected', x.billNo)}>ປະຕິເສດ</button>
               </div></td>
             </tr>

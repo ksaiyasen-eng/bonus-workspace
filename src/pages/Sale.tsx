@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { ROLES, fmtDate, kip, minPrice, num, splitBase, tierIndex, tierPrices, today, type Cat, type Role, type Sale } from '../rules.ts'
 import { CAT_LABEL, isCancelled, nameOf, uid, withCalc } from '../store.ts'
 import { Card, DateNav, Empty, Field, RowActions, SaleStatus, Status, Table, focusForm, useApp } from '../ui.tsx'
+import { SaleImport } from './SaleImport.tsx'
 
 export const ROLE_LABEL: Record<Role, string> = { transport: 'ຂົນສົ່ງ', onsite: 'ຂາຍໜ້າງານ', follow: 'ຕິດຕາມ', warehouse: 'ນາຍສາງ' }
 const NO_STAFF = { transport: '', onsite: '', follow: '', warehouse: '' }
@@ -135,6 +136,7 @@ export function SalePage({ cat }: { cat: Cat }) {
             </dl>
             <p className="muted">{qtyOk ? `ຄິດຈາກ ${num(qty)} ແພັກ` : 'ສະແດງຕໍ່ 1 ແພັກ ຈົນກວ່າຈະໃສ່ຈຳນວນ'}</p>
           </Card>
+          {cat === 'water' && role === 'manager' && <SaleImport />}
         </div>
       </div>
       <Card title={`ລາຍການຂາຍ${CAT_LABEL[cat]} ວັນທີ ${fmtDate(view)}`}>

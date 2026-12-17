@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "test": "node --test src/rules.test.ts src/store.test.ts src/merge.test.ts supabase/functions/bonus-workspace/core.test.ts"
+    "test": "node --test src/salesImport.test.ts src/rules.test.ts src/store.test.ts src/merge.test.ts supabase/functions/bonus-workspace/core.test.ts"
   },
   "dependencies": {
     "@fontsource/noto-sans-lao": "^5.0.0",
